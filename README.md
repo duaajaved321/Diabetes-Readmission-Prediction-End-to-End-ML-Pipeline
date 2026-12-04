@@ -1,47 +1,192 @@
-# Diabetes Readmission Prediction — End-to-End ML Pipeline
+# Diabetes Hospital Readmission Prediction
 
-## About this project
+An end-to-end machine-learning notebook that estimates whether a hospital encounter involving a patient with diabetes will be followed by a **readmission within 30 days**. The project focuses on leakage-aware evaluation, preprocessing pipelines, class imbalance, and interpretable baseline modelling.
 
-In this internship milestone, I built a machine learning pipeline to predict whether a patient with diabetes may be readmitted to the hospital within 30 days. I used the public UCI diabetes hospital dataset and trained a logistic regression model.
+[![Open in Google Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/duaajaved321/Diabetes-Readmission-Prediction-End-to-End-ML-Pipeline/blob/main/Diabetes_Readmission_End_to_End_Reviewed.ipynb)
+[View the notebook on GitHub](Diabetes_Readmission_End_to_End_Reviewed.ipynb)
 
-## Topics covered in the notebook
+> **Project type:** Offline machine-learning project. There is no hosted prediction API or live demo.
 
-- Loading and exploring a real dataset
-- Handling missing values and basic data cleaning
-- Feature engineering and creating a binary classification target
-- Class imbalance and balanced class weights
-- Patient-level train/test splitting to reduce data leakage
-- Numerical preprocessing: median imputation and standardization
-- Categorical preprocessing: most-frequent imputation and one-hot encoding
-- `Pipeline` and `ColumnTransformer` in scikit-learn
-- Logistic regression and patient-aware cross-validation
-- Model evaluation: accuracy, precision, recall, F1, ROC-AUC, average precision, and confusion matrix
-- ROC and precision-recall curves
-- Comparing performance with a baseline model
-- Inspecting transformed features and model coefficients
-- Making predictions and saving the complete pipeline with Joblib
+## Project objective
 
-## What I did
+Hospital readmission is an important healthcare quality and resource-planning measure. This project uses historical hospital encounter data to build a binary classifier for readmission within 30 days.
 
-I cleaned the dataset, created a medication-count feature, prepared numerical and categorical preprocessing steps, and trained a logistic regression model. I made sure encounters from the same patient stayed in the same data split. I then evaluated the model using different metrics and saved the pipeline for reuse.
+The original UCI target contains three values. For this project, it is converted as follows:
 
-## Tools used
+| Original value | Meaning | Binary target |
+|---|---|---:|
+| `<30` | Readmitted within 30 days | 1 |
+| `>30` | Readmitted after 30 days | 0 |
+| `NO` | No readmission recorded | 0 |
 
-Python, Pandas, NumPy, Matplotlib, Scikit-learn, Joblib, and Google Colab.
-
-## How to run
-
-1. Open `Diabetes_Readmission_End_to_End_Reviewed.ipynb` in Google Colab.
-2. Choose **Runtime → Run all**.
-3. The notebook downloads the UCI dataset and runs the ML pipeline.
-4. Check the results and the saved `diabetes_readmission_pipeline.joblib` file.
-
-The dataset download requires internet access. Model training and cross-validation can take some time.
+This is a **retrospective, near-discharge prediction exercise**. It is not designed to predict risk before admission.
 
 ## Dataset
 
-[UCI Diabetes 130-US Hospitals (1999–2008)](https://archive.ics.uci.edu/dataset/296/diabetes+130+us+hospitals+for+years+1999+2008)
+**UCI Diabetes 130-US Hospitals for Years 1999–2008**
 
-## Note
+- 101,766 hospital encounters
+- Data collected across 130 US hospitals and integrated delivery networks
+- 1999–2008 observation period
+- Demographic, admission, diagnosis, laboratory, and medication information
+- Original readmission outcome: `<30`, `>30`, or `NO`
 
-This is a learning project, not a model for medical decisions. The reviewed notebook was smoke-tested with synthetic records, but the final results need verification using the real dataset in Colab.
+The notebook downloads the dataset from the UCI repository when it is run. The raw dataset is not committed to this repository.
+
+**Source:** [UCI Machine Learning Repository — Diabetes 130-US Hospitals](https://archive.ics.uci.edu/dataset/296/diabetes-130-us-hospitals-for-years-1999-2008)
+
+## Workflow
+
+```text
+UCI dataset
+    |
+    v
+Data inspection and missing-value handling
+    |
+    v
+Create 30-day readmission target
+    |
+    v
+Feature engineering and exclusion of death/hospice encounters
+    |
+    v
+Patient-disjoint train/test split
+    |
+    v
+ColumnTransformer
+    |-- Numeric: median imputation -> standardization
+    |-- Categorical: most-frequent imputation -> one-hot encoding
+    |
+    v
+Logistic Regression (balanced class weights)
+    |
+    v
+Patient-aware cross-validation on training data
+    |
+    v
+Held-out test evaluation and majority-class baseline
+    |
+    v
+Save the complete preprocessing + model pipeline
+```
+
+## Data preparation and leakage prevention
+
+The notebook performs the following steps:
+
+1. Replaces the source dataset's `?` missing-value marker with `NaN`.
+2. Creates `number_of_medications` by counting diabetes-medication columns with a known value other than `No`.
+3. Creates the binary `readmitted_30` target.
+4. Excludes encounters with discharge disposition codes associated with death or hospice (11, 13, and 14).
+5. Removes identifiers and selected administrative fields from the model inputs.
+6. Keeps `patient_nbr` separately for grouping, but does not use it as a predictive feature.
+
+A patient can have more than one encounter in the source data. To reduce patient-level leakage, the notebook uses `StratifiedGroupKFold` so encounters belonging to the same patient are assigned to the same split.
+
+## Model and preprocessing
+
+**Classifier:** `LogisticRegression` from scikit-learn.
+
+| Component | Configuration |
+|---|---|
+| Model | Logistic Regression |
+| Class imbalance | `class_weight="balanced"` |
+| Maximum iterations | 2,000 |
+| Random state | 42 |
+| Numeric preprocessing | Median imputation, then `StandardScaler` |
+| Categorical preprocessing | Most-frequent imputation, then `OneHotEncoder(handle_unknown="ignore")` |
+| Pipeline | scikit-learn `Pipeline` + `ColumnTransformer` |
+
+The preprocessing steps are part of the model pipeline. This means imputers, scaling parameters, and category encodings are fitted on training data rather than on the complete dataset.
+
+The project uses class weights rather than synthetic oversampling. The complete fitted pipeline is saved as `diabetes_readmission_pipeline.joblib` when the notebook is run. Model files are excluded from Git by `.gitignore`.
+
+## Evaluation
+
+The notebook is designed to evaluate the model from more than one angle:
+
+| Evaluation | Purpose |
+|---|---|
+| Accuracy | Overall proportion of correct predictions |
+| Precision | How many predicted 30-day readmissions are correct |
+| Recall | How many actual 30-day readmissions are detected |
+| F1-score | Balance between precision and recall |
+| ROC-AUC | Ranking ability across classification thresholds |
+| Average Precision | Precision-recall performance for the minority class |
+| Confusion matrix | Counts of true/false positives and negatives |
+| Classification report | Per-class precision, recall, and F1 |
+| Majority-class baseline | Checks whether the model improves on a simple prior-based predictor |
+
+A five-fold `StratifiedGroupKFold` cross-validation is run on the training portion only. A separate held-out group of patients is used for the final test evaluation. The notebook also compares the classifier with scikit-learn's `DummyClassifier(strategy="prior")`.
+
+### Results status — no unverified scores
+
+The notebook contains the evaluation code, but **the current GitHub repository does not contain a recorded full-dataset run or saved test metrics**. For that reason, numerical scores are intentionally not displayed here. Publishing plausible-looking values without running this exact pipeline on the real dataset would be misleading.
+
+To produce the results, open the notebook in Google Colab and select **Runtime → Run all**. The notebook prints the cross-validation and held-out test metrics and displays the confusion matrix, ROC curve, and precision-recall curve. The held-out test results should be copied into this section only after that run is completed.
+
+For an imbalanced target, interpret recall, precision, F1, ROC-AUC, and Average Precision alongside the positive-class prevalence; do not judge the model by accuracy alone.
+
+## Run the project
+
+### Option 1: Google Colab
+
+1. Open the notebook using the **Open in Google Colab** badge above.
+2. Select **Runtime → Run all**.
+3. The notebook downloads and extracts the public UCI dataset.
+4. Review the printed evaluation metrics and plots.
+5. The complete fitted pipeline is saved as `diabetes_readmission_pipeline.joblib`.
+
+The first run requires internet access to download the dataset.
+
+### Option 2: Run locally
+
+Clone the repository and install the dependencies:
+
+```bash
+git clone https://github.com/duaajaved321/Diabetes-Readmission-Prediction-End-to-End-ML-Pipeline.git
+cd Diabetes-Readmission-Prediction-End-to-End-ML-Pipeline
+
+pip install -r requirements.txt
+jupyter notebook
+```
+
+Open `Diabetes_Readmission_End_to_End_Reviewed.ipynb` and run the cells from top to bottom. The notebook downloads the UCI dataset automatically; no manual dataset upload is required.
+
+## Repository structure
+
+```text
+.
+├── Diabetes_Readmission_End_to_End_Reviewed.ipynb  # Complete analysis and ML workflow
+├── README.md                                       # Project documentation
+├── requirements.txt                               # Python dependencies
+└── .gitignore                                     # Excludes generated data and model files
+```
+
+## Key learning outcomes
+
+- Building a complete preprocessing and modelling pipeline with scikit-learn
+- Handling missing values and mixed numerical/categorical features
+- Engineering features from medication records
+- Defining a binary target from a multi-class outcome
+- Using patient-grouped splitting and cross-validation
+- Evaluating an imbalanced classifier against a simple baseline
+- Inspecting logistic-regression coefficients
+- Saving preprocessing and the estimator together for reuse
+
+## Limitations and responsible use
+
+- **Historical data:** the encounters are from 1999–2008 and may not represent current hospital practices or patient populations.
+- **Retrospective prediction:** features are collected during the hospital encounter; this is not an admission-time risk model.
+- **No external validation:** the notebook uses a held-out patient group from the same dataset. It does not establish generalization to other hospitals or time periods.
+- **No clinical validation:** the model is an educational machine-learning exercise, not a medical device or clinical decision-support system.
+- **No fairness audit:** the source includes demographic attributes such as age, gender, and race. Subgroup performance and potential bias have not been comprehensively evaluated.
+- **Threshold and calibration:** the notebook uses the classifier's default prediction threshold and does not perform a dedicated probability-calibration study or clinical threshold analysis.
+
+Predictions must not be used to make decisions about real patients.
+
+## Dataset citation
+
+Clore, J., Cios, K., DeShazo, J., & Strack, B. (2014). *Diabetes 130-US Hospitals for Years 1999–2008*. UCI Machine Learning Repository. [https://doi.org/10.24432/C5230J](https://doi.org/10.24432/C5230J).
+
+The dataset is distributed under the Creative Commons Attribution 4.0 International (CC BY 4.0) licence. Please retain attribution to the original dataset authors.
