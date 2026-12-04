@@ -37,37 +37,44 @@ The notebook downloads the dataset from the UCI repository when it is run. The r
 
 ## Workflow
 
-```text
-UCI dataset
-    |
-    v
-Data inspection and missing-value handling
-    |
-    v
-Create 30-day readmission target
-    |
-    v
-Feature engineering and exclusion of death/hospice encounters
-    |
-    v
-Patient-disjoint train/test split
-    |
-    v
-ColumnTransformer
-    |-- Numeric: median imputation -> standardization
-    |-- Categorical: most-frequent imputation -> one-hot encoding
-    |
-    v
-Logistic Regression (balanced class weights)
-    |
-    v
-Patient-aware cross-validation on training data
-    |
-    v
-Held-out test evaluation and majority-class baseline
-    |
-    v
-Save the complete preprocessing + model pipeline
+The pipeline is organized into four stages: prepare the encounter data, split by patient, train the full preprocessing/model pipeline, and evaluate on patients held out from training.
+
+```mermaid
+flowchart TD
+    A([UCI Diabetes<br/>130-US Hospitals dataset]) --> B[Inspect data<br/>Handle missing values]
+    B --> C[Create 30-day target<br/>Engineer medication-count feature]
+    C --> D[Exclude death and hospice<br/>Remove identifiers from features]
+    D --> E[Patient-disjoint split<br/>StratifiedGroupKFold]
+
+    E --> F[Training patients]
+    E --> G[Held-out patients]
+
+    F --> H[Numeric features<br/>Median imputation + scaling]
+    F --> I[Categorical features<br/>Mode imputation + one-hot encoding]
+    H --> J[ColumnTransformer<br/>+ Logistic Regression]
+    I --> J
+
+    J --> K[5-fold patient-aware<br/>cross-validation on training data]
+    K --> L[Evaluate on held-out patients]
+    G --> L
+
+    L --> M[Metrics + confusion matrix<br/>ROC and precision-recall curves]
+    L --> N[Compare with majority-class<br/>baseline]
+    L --> O([Save complete<br/>preprocessing + model pipeline])
+
+    classDef source fill:#e8f1ff,stroke:#5278b8,color:#183153,stroke-width:1.5px
+    classDef prep fill:#edf7ef,stroke:#5b9670,color:#193d25,stroke-width:1.2px
+    classDef split fill:#fff4df,stroke:#c28a36,color:#56390b,stroke-width:1.2px
+    classDef model fill:#f1eaff,stroke:#8665b5,color:#35204f,stroke-width:1.2px
+    classDef evaluate fill:#e8f6f6,stroke:#4e9292,color:#173d3d,stroke-width:1.2px
+    classDef output fill:#fcecf1,stroke:#b56b84,color:#4d2332,stroke-width:1.5px
+
+    class A source
+    class B,C,D prep
+    class E,F,G split
+    class H,I,J,K model
+    class L,M,N evaluate
+    class O output
 ```
 
 ## Data preparation and leakage prevention
